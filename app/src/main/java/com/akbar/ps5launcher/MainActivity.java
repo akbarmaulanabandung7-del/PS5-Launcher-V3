@@ -1,42 +1,111 @@
 package com.akbar.ps5launcher;
-import android.app.*;import android.os.*;import android.content.*;import android.content.pm.*;import android.net.Uri;import android.provider.Settings;import android.graphics.Color;import android.graphics.Typeface;import android.graphics.drawable.GradientDrawable;import android.media.MediaPlayer;import android.view.*;import android.widget.*;import java.util.*;
+
+import android.app.*;
+import android.content.*;
+import android.content.pm.*;
+import android.graphics.*;
+import android.graphics.drawable.ColorDrawable;
+import android.media.AudioAttributes;
+import android.media.SoundPool;
+import android.os.*;
+import android.provider.Settings;
+import android.view.*;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.*;
+import java.util.*;
+
 public class MainActivity extends Activity {
- LinearLayout root; FrameLayout frame; VideoView backgroundVideo; SharedPreferences pref; MediaPlayer music; String user=""; boolean sound=true,virtual=true; int theme=0,volume=65; final int PICK_VIDEO=7; final int[] bg={0xFF09234A,0xFF090D16,0xFF251B36}; final String[] themes={"PS5 Blue","Midnight","Cinematic"};
- int dp(int x){return (int)(x*getResources().getDisplayMetrics().density+.5f);}
- GradientDrawable shape(int c){GradientDrawable d=new GradientDrawable();d.setColor(c);d.setCornerRadius(dp(15));d.setStroke(dp(1),0x557DBBFF);return d;}
- TextView text(String s,int n,boolean b){TextView t=new TextView(this);t.setText(s);t.setTextColor(-1);t.setTextSize(n);if(b)t.setTypeface(null,1);return t;}
- Button button(String s){Button b=new Button(this);b.setText(s);b.setTextColor(-1);b.setAllCaps(false);b.setBackground(shape(0xFF176BC1));return b;}
- void immersive(){getWindow().getDecorView().setSystemUiVisibility(5894|1024|512);}
- public void onCreate(Bundle b){super.onCreate(b);pref=getSharedPreferences("ps5v3",0);user=pref.getString("user","");theme=pref.getInt("theme",0);volume=pref.getInt("volume",65);sound=pref.getBoolean("sound",true);virtual=pref.getBoolean("virtual",true);immersive();if(user.isEmpty())setup();else home();playStartup();}
- void playStartup(){try{MediaPlayer p=MediaPlayer.create(this,R.raw.startup);if(p!=null){p.setVolume(volume/100f,volume/100f);p.setOnCompletionListener(MediaPlayer::release);p.start();}}catch(Exception e){}}
- void playMusic(){stopMusic();try{music=MediaPlayer.create(this,R.raw.home_theme);if(music!=null){music.setLooping(true);music.setVolume(volume/100f,volume/100f);music.start();}}catch(Exception e){}}
- void stopMusic(){if(music!=null){try{music.stop();music.release();}catch(Exception e){}music=null;}}
- void tone(int type){if(!sound)return;try{android.media.ToneGenerator g=new android.media.ToneGenerator(3,Math.max(1,volume));g.startTone(type==0?24:type==1?25:26,85);new Handler().postDelayed(g::release,120);}catch(Exception e){}}
- void base(String title){
-  immersive();
-  if(backgroundVideo!=null){try{backgroundVideo.stopPlayback();}catch(Exception ignored){}}
-  frame=new FrameLayout(this);
-  root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(26),dp(16),dp(26),dp(16));
-  String videoUri=pref.getString("video","");
-  if(videoUri.isEmpty()) root.setBackgroundColor(bg[theme]); else {
-   root.setBackgroundColor(0xAA000000);
-   backgroundVideo=new VideoView(this);
-   backgroundVideo.setVideoURI(Uri.parse(videoUri));
-   backgroundVideo.setOnPreparedListener(mp->{mp.setLooping(true);mp.setVolume(0f,0f);backgroundVideo.start();});
-   frame.addView(backgroundVideo,new FrameLayout.LayoutParams(-1,-1));
-  }
-  frame.addView(root,new FrameLayout.LayoutParams(-1,-1));setContentView(frame);LinearLayout h=new LinearLayout(this);h.setGravity(Gravity.CENTER_VERTICAL);h.addView(text("◉  PLAYSTATION",16,true),new LinearLayout.LayoutParams(0,-2,1));h.addView(text(title.toUpperCase(),13,true));root.addView(h);View line=new View(this);line.setBackgroundColor(0x558FCBFF);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(1));p.setMargins(0,dp(12),0,dp(12));root.addView(line,p);}
- void setup(){base("WELCOME");root.setGravity(Gravity.CENTER);root.addView(text("Welcome to PS5 Launcher",27,true));EditText e=new EditText(this);e.setSingleLine(true);e.setHint("Nama profil");e.setTextColor(-1);e.setHintTextColor(0xFFB8C8DA);e.setBackground(shape(0x553D78B7));root.addView(e,new LinearLayout.LayoutParams(dp(290),dp(50)));Button b=button("MULAI");root.addView(b);b.setOnClickListener(v->{String s=e.getText().toString().trim();if(s.isEmpty()){e.setError("Isi nama profil");return;}user=s;pref.edit().putString("user",s).apply();home();});}
- void home(){base("HOME");playMusic();LinearLayout info=new LinearLayout(this);info.addView(text("◉  "+user,16,true),new LinearLayout.LayoutParams(0,-2,1));info.addView(text(android.text.format.DateFormat.format("EEE, dd MMM",new Date()).toString(),13,false));root.addView(info);TextView welcome=text("Good evening",28,true);LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(-2,-2);wp.topMargin=dp(22);root.addView(welcome,wp);root.addView(text("What’s new?",14,false));HorizontalScrollView sc=new HorizontalScrollView(this);sc.setHorizontalScrollBarEnabled(false);LinearLayout cards=new LinearLayout(this);cards.setPadding(0,dp(18),0,dp(10));apps(cards);sc.addView(cards);root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));LinearLayout nav=new LinearLayout(this);for(String s:new String[]{"Games","Media","Library","Settings"}){TextView t=text(s,15,true);t.setPadding(dp(17),dp(10),dp(17),dp(10));nav.addView(t);t.setOnClickListener(v->{tone(1);if(s.equals("Settings"))settings();else if(s.equals("Media"))media();else if(s.equals("Library"))library();else home();});}root.addView(nav);if(virtual)pad();}
- void apps(LinearLayout cards){PackageManager pm=getPackageManager();Intent q=new Intent(Intent.ACTION_MAIN);q.addCategory(Intent.CATEGORY_LAUNCHER);List<ResolveInfo> a=pm.queryIntentActivities(q,0);Collections.sort(a,(x,y)->x.loadLabel(pm).toString().compareToIgnoreCase(y.loadLabel(pm).toString()));int n=0;for(ResolveInfo r:a){if(r.activityInfo.packageName.equals(getPackageName()))continue;if(n++>15)break;String pkg=r.activityInfo.packageName;LinearLayout c=new LinearLayout(this);c.setOrientation(1);c.setGravity(Gravity.CENTER);c.setBackground(shape(0xCC174477));c.setFocusable(true);TextView ic=text("◈",36,true);c.addView(ic);TextView label=text(r.loadLabel(pm).toString(),13,true);label.setGravity(Gravity.CENTER);c.addView(label);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(dp(145),dp(145));cp.rightMargin=dp(12);cards.addView(c,cp);c.setOnFocusChangeListener((v,f)->{c.setBackground(shape(f?0xFF267BCB:0xCC174477));if(f)tone(0);});c.setOnClickListener(v->{tone(1);Intent i=pm.getLaunchIntentForPackage(pkg);if(i!=null)startActivity(i);});}}
- void pad(){LinearLayout p=new LinearLayout(this);p.setGravity(Gravity.CENTER_VERTICAL);p.setPadding(dp(7),dp(3),dp(7),dp(3));p.setBackground(shape(0x66303038));TextView analog=text("✥",29,true);analog.setGravity(Gravity.CENTER);analog.setBackground(shape(0xAA101820));p.addView(analog,new LinearLayout.LayoutParams(dp(50),dp(50)));TextView ps=text("PS",12,true);ps.setGravity(Gravity.CENTER);p.addView(ps,new LinearLayout.LayoutParams(0,dp(45),1));for(String k:new String[]{"△","○","×","□"}){TextView t=text(k,20,true);t.setGravity(Gravity.CENTER);t.setBackground(shape(0xAA101820));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(40),dp(40));lp.leftMargin=dp(5);p.addView(t,lp);t.setOnClickListener(v->{tone(1);if(k.equals("△"))settings();else if(k.equals("○"))home();else if(k.equals("□"))library();});}root.addView(p);}
- void media(){base("MEDIA");root.addView(text("Media",26,true));Button b=button("Pilih video background");root.addView(b);b.setOnClickListener(v->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("video/*");i.addCategory(Intent.CATEGORY_OPENABLE);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);startActivityForResult(i,PICK_VIDEO);});Button back=button("Kembali");root.addView(back);back.setOnClickListener(v->home());}
- void library(){base("LIBRARY");root.addView(text("Library",26,true));root.addView(text("Aplikasi terpasang ditampilkan di Home.",14,false));Button b=button("Kembali");root.addView(b);b.setOnClickListener(v->home());}
- void settings(){base("SETTINGS");root.addView(text("Settings",26,true));Button th=button("Tema: "+themes[theme]);root.addView(th);th.setOnClickListener(v->{theme=(theme+1)%3;pref.edit().putInt("theme",theme).apply();settings();});Switch sw=new Switch(this);sw.setText("Efek suara");sw.setTextColor(-1);sw.setChecked(sound);root.addView(sw);sw.setOnCheckedChangeListener((b,c)->{sound=c;pref.edit().putBoolean("sound",c).apply();});Switch vs=new Switch(this);vs.setText("Virtual DualSense");vs.setTextColor(-1);vs.setChecked(virtual);root.addView(vs);vs.setOnCheckedChangeListener((b,c)->{virtual=c;pref.edit().putBoolean("virtual",c).apply();});root.addView(text("Volume audio",14,false));SeekBar sb=new SeekBar(this);sb.setMax(100);sb.setProgress(volume);root.addView(sb);sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int p,boolean u){volume=p;pref.edit().putInt("volume",p).apply();if(music!=null)music.setVolume(p/100f,p/100f);}public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}});Button bg=button("Pilih video background");root.addView(bg);bg.setOnClickListener(v->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("video/*");i.addCategory(Intent.CATEGORY_OPENABLE);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);startActivityForResult(i,PICK_VIDEO);});Button launcher=button("Pilih launcher Android");root.addView(launcher);launcher.setOnClickListener(v->{try{startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));}catch(Exception e){startActivity(new Intent(Settings.ACTION_SETTINGS));}});Button back=button("Kembali ke Home");root.addView(back);back.setOnClickListener(v->home());}
- protected void onActivityResult(int r,int c,Intent d){super.onActivityResult(r,c,d);if(c==RESULT_OK&&d!=null&&d.getData()!=null){Uri u=d.getData();try{int takeFlags=d.getFlags()&(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);getContentResolver().takePersistableUriPermission(u,takeFlags);}catch(Exception e){}if(r==PICK_VIDEO){pref.edit().putString("video",u.toString()).apply();Toast.makeText(this,"Video background tersimpan",0).show();settings();}}}
- public boolean onKeyDown(int key,KeyEvent e){if(key==KeyEvent.KEYCODE_DPAD_LEFT||key==KeyEvent.KEYCODE_DPAD_RIGHT||key==KeyEvent.KEYCODE_DPAD_UP||key==KeyEvent.KEYCODE_DPAD_DOWN){tone(0);}if(key==KeyEvent.KEYCODE_BUTTON_A||key==KeyEvent.KEYCODE_ENTER){tone(1);}if(key==KeyEvent.KEYCODE_BUTTON_B){home();return true;}return super.onKeyDown(key,e);}
- public void onBackPressed(){home();}
- @Override protected void onResume(){super.onResume();if(!user.isEmpty()&&music==null)playMusic();}
- @Override protected void onPause(){super.onPause();stopMusic();if(backgroundVideo!=null)backgroundVideo.pause();}
- @Override protected void onDestroy(){stopMusic();if(backgroundVideo!=null)backgroundVideo.stopPlayback();super.onDestroy();}
+    LauncherView launcher;
+    SoundPool sounds;
+    final Map<String,Integer> sfx = new HashMap<>();
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        getWindow().setStatusBarColor(Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(Color.rgb(5,12,22));
+        getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+        loadSounds();
+        launcher = new LauncherView(this);
+        setContentView(launcher);
+    }
+
+    void loadSounds() {
+        AudioAttributes attrs = new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
+        sounds = new SoundPool.Builder().setAudioAttributes(attrs).setMaxStreams(4).build();
+        sfx.put("focus", sounds.load(this, R.raw.sfx_17, 1));
+        sfx.put("enter", sounds.load(this, R.raw.sfx_11, 1));
+        sfx.put("cancel", sounds.load(this, R.raw.sfx_5, 1));
+        sfx.put("home", sounds.load(this, R.raw.sfx_28, 1));
+        sfx.put("switch", sounds.load(this, R.raw.sfx_36, 1));
+    }
+    void sound(String name) { Integer id=sfx.get(name); if(id!=null && sounds!=null) sounds.play(id, .75f,.75f,1,0,1f); }
+
+    void chooseLauncher() {
+        try { startActivity(new Intent(Settings.ACTION_HOME_SETTINGS)); }
+        catch (Exception e) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
+    }
+
+    void profileDialog() {
+        final EditText input=new EditText(this); input.setSingleLine(true); input.setHint("Nama profil");
+        input.setTextColor(Color.WHITE); input.setHintTextColor(0xffb8c8d8);
+        AlertDialog dialog=new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                .setTitle("Pengguna Baru").setMessage("Buat profil launcher kamu")
+                .setView(input).setNegativeButton("Batal",null)
+                .setPositiveButton("Simpan",(d,w)->{
+                    String name=input.getText().toString().trim();
+                    if(!name.isEmpty()){getPreferences(0).edit().putString("profile",name).apply();launcher.profile=name;launcher.page=1;launcher.invalidate();sound("enter");}
+                }).create();
+        dialog.setOnShowListener(x->{input.requestFocus();dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);});
+        dialog.show();
+    }
+
+    @Override protected void onDestroy(){ if(sounds!=null)sounds.release(); super.onDestroy(); }
+
+    class LauncherView extends View {
+        Paint p=new Paint(Paint.ANTI_ALIAS_FLAG); Paint stroke=new Paint(Paint.ANTI_ALIAS_FLAG);
+        Bitmap background; String profile; int page=0; float stickX,stickY; boolean dragging=false;
+        ArrayList<ResolveInfo> apps=new ArrayList<>(); int selected=0;
+        String[] tabs={"Games","Media","Library","Settings"};
+        LauncherView(Context c){super(c); setFocusable(true); profile=getPreferences(0).getString("profile","");
+            background=BitmapFactory.decodeResource(getResources(),R.drawable.launcher_background); loadApps();
+            stroke.setStyle(Paint.Style.STROKE); stroke.setStrokeWidth(2); stroke.setColor(0x88b9ddff);
+        }
+        void loadApps(){ Intent q=new Intent(Intent.ACTION_MAIN);q.addCategory(Intent.CATEGORY_LAUNCHER); PackageManager pm=getPackageManager();
+            for(ResolveInfo r:pm.queryIntentActivities(q,0)) if(!r.activityInfo.packageName.equals(getPackageName())) apps.add(r);
+            Collections.sort(apps,(a,b)->a.loadLabel(pm).toString().compareToIgnoreCase(b.loadLabel(pm).toString()));
+        }
+        void txt(Canvas c,String text,float x,float y,float size,boolean bold){p.setStyle(Paint.Style.FILL);p.setColor(Color.WHITE);p.setTextSize(size);p.setTypeface(bold?Typeface.create("sans",Typeface.BOLD):Typeface.create("sans",Typeface.NORMAL));c.drawText(text,x,y,p);}
+        void center(Canvas c,String text,float x,float y,float size,boolean bold){p.setTextSize(size);p.setTypeface(bold?Typeface.DEFAULT_BOLD:Typeface.DEFAULT);txt(c,text,x-p.measureText(text)/2,y,size,bold);}
+        void round(Canvas c,float l,float t,float r,float b,float rad,int color){p.setStyle(Paint.Style.FILL);p.setColor(color);c.drawRoundRect(l,t,r,b,rad,rad,p);}
+        @Override protected void onDraw(Canvas c){super.onDraw(c); if(background!=null){Rect src=new Rect(0,0,background.getWidth(),background.getHeight());float scale=Math.max(getWidth()/(float)background.getWidth(),getHeight()/(float)background.getHeight());float w=background.getWidth()*scale,h=background.getHeight()*scale;RectF dst=new RectF((getWidth()-w)/2,(getHeight()-h)/2,(getWidth()+w)/2,(getHeight()+h)/2);c.drawBitmap(background,src,dst,p);} c.drawColor(0x8c061726); if(page==0)drawProfile(c); else if(page==1)drawHome(c); else drawSettings(c); }
+        void drawProfile(Canvas c){
+            center(c,"Selamat datang!",getWidth()/2,80,30,false); center(c,"Siapa yang menggunakan pengontrol ini?",getWidth()/2,122,21,false);
+            float cy=getHeight()/2-10; round(c,getWidth()/2-180,cy-80,getWidth()/2-30,cy+70,80,0x553e6174); center(c,"+",getWidth()/2-105,cy+25,56,true); center(c,"Pengguna Baru",getWidth()/2-105,cy+115,19,false);
+            round(c,getWidth()/2+5,cy-105,getWidth()/2+195,cy+85,95,0x664c7b89); stroke.setColor(0xff73b9cf);c.drawCircle(getWidth()/2+100,cy-10,92,stroke);
+            center(c,profile.isEmpty()?"akbar":profile,getWidth()/2+100,cy+125,23,false);
+            txt(c,"◉  PS5 LAUNCHER",32,getHeight()-34,16,true);
+        }
+        void drawHome(Canvas c){
+            txt(c,"◉  PLAYSTATION",32,48,18,true); txt(c,profile.isEmpty()?"akbar":profile,getWidth()-150,48,16,true);
+            txt(c,"HOME",32,112,34,true); txt(c,"Selamat datang kembali",32,145,16,false);
+            float left=32,top=185,w=Math.min(240,getWidth()/4f),gap=18;
+            int count=Math.min(apps.size(),6); for(int i=0;i<count;i++){float x=left+i*(w+gap);boolean focus=i==selected;round(c,x,top,x+w,top+150,18,focus?0xff267fc7:0xcc153a58);if(focus){stroke.setColor(0xffaee7ff);c.drawRoundRect(x,top,x+w,top+150,18,18,stroke);} ResolveInfo r=apps.get(i);String name=r.loadLabel(getPackageManager()).toString();center(c,name,x+w/2,top+100,15,true);center(c,"▣",x+w/2,top+62,42,true);}
+            for(int i=0;i<tabs.length;i++){float x=45+i*125;txt(c,tabs[i],x,getHeight()-92,16,i==0);if(i==3){} }
+            drawStick(c); drawButtons(c);
+        }
+        void drawSettings(Canvas c){txt(c,"SETTINGS",32,72,30,true);txt(c,"Launcher default",32,135,20,true);txt(c,"Pilih launcher Android dari pengaturan sistem",32,166,15,false);round(c,32,190,360,245,18,0xff176bc1);center(c,"Pilih launcher default",196,225,16,true);txt(c,"Virtual stick",32,300,20,true);txt(c,"Stick overlay selalu aktif untuk navigasi sentuh",32,330,15,false);round(c,32,370,360,425,18,0xff176bc1);center(c,"Kembali ke Home",196,405,16,true);}
+        void drawStick(Canvas c){float bx=105,by=getHeight()-145;round(c,bx-75,by-75,bx+75,by+75,80,0x665b7890);p.setColor(0xffbdd9e5);c.drawCircle(bx+(dragging?stickX:0),by+(dragging?stickY:0),34,p);}
+        void drawButtons(Canvas c){float bx=getWidth()-210,by=getHeight()-125;String[] b={"△","○","×","□"};for(int i=0;i<4;i++){float x=bx+(i%2)*75,y=by+(i/2)*75;p.setColor(i==0?0xff86b7d2:0xff547d99);c.drawCircle(x,y,27,p);center(c,b[i],x,y+8,23,true);}}
+        @Override public boolean onTouchEvent(android.view.MotionEvent e){float x=e.getX(),y=e.getY();if(e.getAction()==MotionEvent.ACTION_DOWN){
+                if(page==0){if(x>getWidth()/2-220&&x<getWidth()/2-5){profileDialog();return true;}if(x>getWidth()/2-10){page=1;invalidate();sound("home");return true;}}
+                if(page==1){float by=getHeight()-145;if(Math.hypot(x-105,y-by)<90){dragging=true;stickX=Math.max(-35,Math.min(35,x-105));stickY=Math.max(-35,Math.min(35,y-by));invalidate();return true;}if(y>getHeight()-120&&x>20&&x<500){if(x>390){page=2;invalidate();sound("enter");return true;}}
+                    if(y>180&&y<360){int i=(int)((x-32)/258);if(i>=0&&i<apps.size()&&i<6){selected=i;invalidate();sound("focus");if(e.getEventTime()-e.getDownTime()>250)openSelected();return true;}}
+                } else if(page==2){if(y>180&&y<280){chooseLauncher();return true;}if(y>360&&y<460){page=1;invalidate();sound("home");return true;}}
+            } else if(e.getAction()==MotionEvent.ACTION_MOVE&&dragging){stickX=Math.max(-35,Math.min(35,x-105));stickY=Math.max(-35,Math.min(35,y-(getHeight()-145)));invalidate();return true;
+            } else if(e.getAction()==MotionEvent.ACTION_UP&&dragging){dragging=false;if(Math.abs(stickX)>18){selected=Math.max(0,Math.min(5,selected+(stickX>0?1:-1)));sound("focus");}if(Math.abs(stickY)>18){selected=Math.max(0,Math.min(5,selected+(stickY>0?1:-1)));sound("focus");}stickX=stickY=0;invalidate();return true;}return true; }
+        void openSelected(){if(selected<apps.size()){Intent i=getPackageManager().getLaunchIntentForPackage(apps.get(selected).activityInfo.packageName);if(i!=null){sound("enter");startActivity(i);}}}
+    }
 }
