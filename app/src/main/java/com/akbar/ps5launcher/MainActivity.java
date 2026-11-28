@@ -7,6 +7,7 @@ import android.graphics.*;
 import android.graphics.drawable.ColorDrawable;
 import android.media.AudioAttributes;
 import android.media.SoundPool;
+import android.media.MediaPlayer;
 import android.os.*;
 import android.provider.Settings;
 import android.view.*;
@@ -17,6 +18,7 @@ import java.util.*;
 public class MainActivity extends Activity {
     LauncherView launcher;
     SoundPool sounds;
+    MediaPlayer startup;
     final Map<String,Integer> sfx = new HashMap<>();
 
     @Override public void onCreate(Bundle state) {
@@ -28,6 +30,8 @@ public class MainActivity extends Activity {
         loadSounds();
         launcher = new LauncherView(this);
         setContentView(launcher);
+        startup = MediaPlayer.create(this, R.raw.startup);
+        if (startup != null) { startup.setVolume(.8f, .8f); startup.start(); }
     }
 
     void loadSounds() {
@@ -62,11 +66,11 @@ public class MainActivity extends Activity {
         dialog.show();
     }
 
-    @Override protected void onDestroy(){ if(sounds!=null)sounds.release(); super.onDestroy(); }
+    @Override protected void onDestroy(){ if(startup!=null){startup.stop();startup.release();} if(sounds!=null)sounds.release(); super.onDestroy(); }
 
     class LauncherView extends View {
         Paint p=new Paint(Paint.ANTI_ALIAS_FLAG); Paint stroke=new Paint(Paint.ANTI_ALIAS_FLAG);
-        Bitmap background; String profile; int page=0; float stickX,stickY; boolean dragging=false;
+        Bitmap background; String profile; int page=-1; long introStart=System.currentTimeMillis(); float stickX,stickY; boolean dragging=false;
         ArrayList<ResolveInfo> apps=new ArrayList<>(); int selected=0;
         String[] tabs={"Games","Media","Library","Settings"};
         LauncherView(Context c){super(c); setFocusable(true); profile=getPreferences(0).getString("profile","");
@@ -80,7 +84,29 @@ public class MainActivity extends Activity {
         void txt(Canvas c,String text,float x,float y,float size,boolean bold){p.setStyle(Paint.Style.FILL);p.setColor(Color.WHITE);p.setTextSize(size);p.setTypeface(bold?Typeface.create("sans",Typeface.BOLD):Typeface.create("sans",Typeface.NORMAL));c.drawText(text,x,y,p);}
         void center(Canvas c,String text,float x,float y,float size,boolean bold){p.setTextSize(size);p.setTypeface(bold?Typeface.DEFAULT_BOLD:Typeface.DEFAULT);txt(c,text,x-p.measureText(text)/2,y,size,bold);}
         void round(Canvas c,float l,float t,float r,float b,float rad,int color){p.setStyle(Paint.Style.FILL);p.setColor(color);c.drawRoundRect(l,t,r,b,rad,rad,p);}
-        @Override protected void onDraw(Canvas c){super.onDraw(c); if(background!=null){Rect src=new Rect(0,0,background.getWidth(),background.getHeight());float scale=Math.max(getWidth()/(float)background.getWidth(),getHeight()/(float)background.getHeight());float w=background.getWidth()*scale,h=background.getHeight()*scale;RectF dst=new RectF((getWidth()-w)/2,(getHeight()-h)/2,(getWidth()+w)/2,(getHeight()+h)/2);c.drawBitmap(background,src,dst,p);} c.drawColor(0x8c061726); if(page==0)drawProfile(c); else if(page==1)drawHome(c); else drawSettings(c); }
+        @Override protected void onDraw(Canvas c){super.onDraw(c); if(page==-1){drawIntro(c); postInvalidateOnAnimation(); return;} if(background!=null){Rect src=new Rect(0,0,background.getWidth(),background.getHeight());float scale=Math.max(getWidth()/(float)background.getWidth(),getHeight()/(float)background.getHeight());float w=background.getWidth()*scale,h=background.getHeight()*scale;RectF dst=new RectF((getWidth()-w)/2,(getHeight()-h)/2,(getWidth()+w)/2,(getHeight()+h)/2);c.drawBitmap(background,src,dst,p);} c.drawColor(0x8c061726); if(page==0)drawProfile(c); else if(page==1)drawHome(c); else drawSettings(c); }
+        void drawIntro(Canvas c){
+            long elapsed=System.currentTimeMillis()-introStart;
+            float t=Math.min(1f,elapsed/3200f);
+            c.drawColor(Color.rgb(3,10,20));
+            float cx=getWidth()/2f, cy=getHeight()/2f;
+            p.setShader(new RadialGradient(cx,cy,Math.max(getWidth(),getHeight())*.65f,
+                    new int[]{0xff164d76,0xff071522,0xff030a14},null,Shader.TileMode.CLAMP));
+            c.drawRect(0,0,getWidth(),getHeight(),p); p.setShader(null);
+            float sweep=(float)(Math.sin(elapsed/380.0)*.5+.5);
+            p.setColor(Color.argb((int)(50+80*sweep),70,190,255));
+            c.drawCircle(cx,cy,90+110*sweep,p);
+            int alpha=(int)(255*Math.min(1f,elapsed/850f));
+            p.setColor(Color.argb(alpha,255,255,255));
+            p.setTextSize(Math.min(getWidth(),getHeight())*.15f);p.setTypeface(Typeface.DEFAULT_BOLD);
+            String mark="PS";c.drawText(mark,cx-p.measureText(mark)/2,cy+38,p);
+            int lineAlpha=(int)(255*Math.max(0,Math.min(1,(elapsed-700)/900f)));
+            p.setColor(Color.argb(lineAlpha,120,205,255));c.drawRect(cx-105,cy+65,cx+105,cy+69,p);
+            int labelAlpha=(int)(255*Math.max(0,Math.min(1,(elapsed-1150)/900f)));
+            p.setColor(Color.argb(labelAlpha,225,245,255));p.setTextSize(18);p.setTypeface(Typeface.DEFAULT);
+            String label="PS5 LAUNCHER";c.drawText(label,cx-p.measureText(label)/2,cy+110,p);
+            if(elapsed>3000){page=0;introStart=0;invalidate();}
+        }
         void drawProfile(Canvas c){
             center(c,"Selamat datang!",getWidth()/2,80,30,false); center(c,"Siapa yang menggunakan pengontrol ini?",getWidth()/2,122,21,false);
             float cy=getHeight()/2-10; round(c,getWidth()/2-180,cy-80,getWidth()/2-30,cy+70,80,0x553e6174); center(c,"+",getWidth()/2-105,cy+25,56,true); center(c,"Pengguna Baru",getWidth()/2-105,cy+115,19,false);
