@@ -37,7 +37,7 @@ public class MainActivity extends Activity {
         sounds = new SoundPool.Builder().setAudioAttributes(attrs).setMaxStreams(4).build();
         sfx.put("focus", sounds.load(this, R.raw.sfx_17, 1));
         sfx.put("enter", sounds.load(this, R.raw.sfx_11, 1));
-        sfx.put("cancel", sounds.load(this, R.raw.sfx_5, 1));
+        sfx.put("cancel", sounds.load(this, R.raw.sfx_05, 1));
         sfx.put("home", sounds.load(this, R.raw.sfx_28, 1));
         sfx.put("switch", sounds.load(this, R.raw.sfx_36, 1));
     }
