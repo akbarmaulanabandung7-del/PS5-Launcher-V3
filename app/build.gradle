@@ -2,5 +2,5 @@ plugins { id 'com.android.application' }
 android {
  namespace 'com.akbar.ps5launcher'
  compileSdk 35
- defaultConfig { applicationId 'com.akbar.ps5launcher'; minSdk 23; targetSdk 35; versionCode 8; versionName '8.0' }
+ defaultConfig { applicationId 'com.akbar.ps5launcher'; minSdk 23; targetSdk 35; versionCode 9; versionName '9.0' }
 }
