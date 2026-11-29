@@ -6,6 +6,7 @@ import android.content.pm.*;
 import android.net.Uri;
 import android.graphics.*;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.media.AudioAttributes;
 import android.media.SoundPool;
 import android.media.MediaPlayer;
@@ -27,11 +28,12 @@ public class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().setStatusBarColor(Color.TRANSPARENT);
-        getWindow().setNavigationBarColor(Color.rgb(5,12,22));
+        getWindow().setNavigationBarColor(Color.BLACK);
+        getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,WindowManager.LayoutParams.FLAG_FULLSCREEN);
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
-                View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
-                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN |
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
         loadSounds();
         frame = new FrameLayout(this);
         backgroundVideo = new VideoView(this);
@@ -57,13 +59,14 @@ public class MainActivity extends Activity {
                 .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
         sounds = new SoundPool.Builder().setAudioAttributes(attrs).setMaxStreams(4).build();
-        sfx.put("focus", sounds.load(this, R.raw.sfx_17, 1));
-        sfx.put("enter", sounds.load(this, R.raw.sfx_11, 1));
-        sfx.put("cancel", sounds.load(this, R.raw.sfx_05, 1));
-        sfx.put("home", sounds.load(this, R.raw.sfx_28, 1));
-        sfx.put("switch", sounds.load(this, R.raw.sfx_36, 1));
+        // Store resource IDs and use a short MediaPlayer per event so SFX is reliable on device audio mixers.
+        sfx.put("focus", R.raw.sfx_17);
+        sfx.put("enter", R.raw.sfx_11);
+        sfx.put("cancel", R.raw.sfx_05);
+        sfx.put("home", R.raw.sfx_28);
+        sfx.put("switch", R.raw.sfx_36);
     }
-    void sound(String name) { Integer id=sfx.get(name); if(id!=null && sounds!=null) sounds.play(id, .75f,.75f,1,0,1f); }
+    void sound(String name) { Integer res=sfx.get(name); if(res!=null){MediaPlayer mp=MediaPlayer.create(this,res);if(mp!=null){mp.setVolume(.9f,.9f);mp.setOnCompletionListener(MediaPlayer::release);mp.start();}} }
 
     void fitVideo(VideoView view, MediaPlayer mp) {
         view.post(() -> { int vw=view.getWidth(), vh=view.getHeight(), iw=mp.getVideoWidth(), ih=mp.getVideoHeight(); if(vw>0&&vh>0&&iw>0&&ih>0){float vr=vw/(float)vh, ir=iw/(float)ih; view.setScaleX(vr>ir?vr/ir:1f); view.setScaleY(vr<ir?ir/vr:1f);} });
@@ -170,7 +173,7 @@ public class MainActivity extends Activity {
             txt(c,"◉  PLAYSTATION",32,48,18,true); txt(c,profile.isEmpty()?"akbar":profile,getWidth()-150,48,16,true);
             txt(c,"HOME",32,112,34,true); txt(c,"Selamat datang kembali",32,145,16,false);
             float left=32,top=185,w=Math.min(240,getWidth()/4f),gap=18;
-            int start=appPage*6, count=Math.min(6,Math.max(0,apps.size()-start)); for(int i=0;i<count;i++){int index=start+i;float x=left+i*(w+gap);boolean focus=index==selected;round(c,x,top,x+w,top+150,18,focus?0xff267fc7:0xcc153a58);if(focus){stroke.setColor(0xffaee7ff);c.drawRoundRect(x,top,x+w,top+150,18,18,stroke);} ResolveInfo r=apps.get(index);String name=r.loadLabel(getPackageManager()).toString();center(c,name,x+w/2,top+100,15,true);center(c,"▣",x+w/2,top+62,42,true);} txt(c,(appPage+1)+" / "+Math.max(1,(apps.size()+5)/6),getWidth()-115,112,14,false);
+            int start=appPage*6, count=Math.min(6,Math.max(0,apps.size()-start)); for(int i=0;i<count;i++){int index=start+i;float x=left+i*(w+gap);boolean focus=index==selected;round(c,x,top,x+w,top+150,18,focus?0xff267fc7:0xcc153a58);if(focus){stroke.setColor(0xffaee7ff);c.drawRoundRect(x,top,x+w,top+150,18,18,stroke);} ResolveInfo r=apps.get(index);String name=r.loadLabel(getPackageManager()).toString();Drawable icon=r.loadIcon(getPackageManager());if(icon!=null){icon.setBounds((int)(x+w/2-32), (int)(top+18), (int)(x+w/2+32), (int)(top+82));icon.draw(c);}center(c,name,x+w/2,top+112,15,true);} txt(c,(appPage+1)+" / "+Math.max(1,(apps.size()+5)/6),getWidth()-115,112,14,false);
             for(int i=0;i<tabs.length;i++){float x=45+i*125;txt(c,tabs[i],x,getHeight()-92,16,i==0);if(i==3){} }
             drawStick(c); drawButtons(c);
         }
@@ -179,7 +182,7 @@ public class MainActivity extends Activity {
         void drawButtons(Canvas c){float bx=getWidth()-210,by=getHeight()-125;String[] b={"△","○","×","□"};for(int i=0;i<4;i++){float x=bx+(i%2)*75,y=by+(i/2)*75;p.setColor(i==0?0xff86b7d2:0xff547d99);c.drawCircle(x,y,27,p);center(c,b[i],x,y+8,23,true);}}
         @Override public boolean onTouchEvent(android.view.MotionEvent e){float x=e.getX(),y=e.getY();if(e.getAction()==MotionEvent.ACTION_DOWN){
                 if(page==0){if(x>getWidth()/2-220&&x<getWidth()/2-5){profileDialog();return true;}if(x>getWidth()/2-10){page=1;invalidate();sound("home");return true;}}
-                if(page==1){float by=getHeight()-155;if(Math.hypot(x-145,y-by)<130){dragging=true;stickX=Math.max(-55,Math.min(55,x-145));stickY=Math.max(-55,Math.min(55,y-by));invalidate();return true;}float bx=getWidth()-210;for(int b=0;b<4;b++){float cx=bx+(b%2)*75,cy=by+(b/2)*75;if(Math.hypot(x-cx,y-cy)<38){if(b==0){page=2;sound("enter");}else if(b==1){page=1;sound("home");}else if(b==2){openSelected();}else{selected=(selected+1)%Math.max(1,apps.size());appPage=selected/6;sound("focus");}invalidate();return true;}}if(y>getHeight()-120&&x>20&&x<500){if(x>390){page=2;invalidate();sound("enter");return true;}}
+                if(page==1){float by=getHeight()-155;if(Math.hypot(x-145,y-by)<130){dragging=true;stickX=Math.max(-55,Math.min(55,x-145));stickY=Math.max(-55,Math.min(55,y-by));sound("focus");invalidate();return true;}float bx=getWidth()-210;for(int b=0;b<4;b++){float cx=bx+(b%2)*75,cy=by+(b/2)*75;if(Math.hypot(x-cx,y-cy)<38){if(b==0){page=2;sound("enter");}else if(b==1){page=1;sound("home");}else if(b==2){openSelected();}else{selected=(selected+1)%Math.max(1,apps.size());appPage=selected/6;sound("focus");}invalidate();return true;}}if(y>getHeight()-120&&x>20&&x<500){if(x>390){page=2;invalidate();sound("enter");return true;}}
                     if(y>180&&y<360){int i=appPage*6+(int)((x-32)/258);if(i>=0&&i<apps.size()&&i<appPage*6+6){selected=i;invalidate();sound("focus");if(e.getEventTime()-e.getDownTime()>250)openSelected();return true;}}
                 } else if(page==2){if(y>180&&y<260){chooseLauncher();return true;}if(y>265&&y<340){chooseBackground();return true;}if(y>420&&y<510){page=1;invalidate();sound("home");return true;}}
             } else if(e.getAction()==MotionEvent.ACTION_MOVE&&dragging){stickX=Math.max(-55,Math.min(55,x-145));stickY=Math.max(-55,Math.min(55,y-(getHeight()-155)));int dir=Math.abs(stickX)>18?(stickX>0?1:-1):Math.abs(stickY)>18?(stickY>0?2:-2):0;if(dir!=0&&dir!=lastStickDir){sound("focus");lastStickDir=dir;}invalidate();return true;

@@ -35,3 +35,7 @@ Fitur video dan kontrol:
 - Semua aplikasi ditampilkan dalam beberapa halaman dan dapat dinavigasi dengan stick.
 - Musik Home berjalan loop setelah intro selesai.
 - Stick virtual diperbesar dan menghasilkan SFX saat arah navigasi berubah.
+
+- Ikon aplikasi diambil dari ikon launcher asli Android.
+- Fullscreen memakai immersive sticky, hide navigation, dan dukungan cutout.
+- SFX diputar langsung saat stick disentuh, arah berubah, dan tombol ditekan.
