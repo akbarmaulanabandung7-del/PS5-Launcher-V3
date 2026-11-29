@@ -39,3 +39,5 @@ Fitur video dan kontrol:
 - Ikon aplikasi diambil dari ikon launcher asli Android.
 - Fullscreen memakai immersive sticky, hide navigation, dan dukungan cutout.
 - SFX diputar langsung saat stick disentuh, arah berubah, dan tombol ditekan.
+
+- Pilihan rasio video: Full layar/20:9, Fit tanpa crop, dan Stretch.
