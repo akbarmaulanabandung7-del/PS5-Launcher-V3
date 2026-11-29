@@ -14,6 +14,7 @@ import android.media.SoundPool;
 import android.media.MediaPlayer;
 import android.os.*;
 import android.provider.Settings;
+import android.util.Log;
 import android.view.*;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.*;
@@ -42,6 +43,8 @@ public class MainActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
         audioManager=(AudioManager)getSystemService(AUDIO_SERVICE);
         loadSounds();
+        startup=MediaPlayer.create(this,R.raw.startup);
+        if(startup==null){Log.e("PS5Launcher","startup.mp3 gagal dimuat");}else{startup.setOnErrorListener((mp,what,extra)->{Log.e("PS5Launcher","startup.mp3 gagal diputar: "+what+"/"+extra);return true;});startup.setOnCompletionListener(mp->Log.d("PS5Launcher","startup.mp3 selesai"));}
         frame=new FrameLayout(this);
         backgroundVideo=new VideoView(this); frame.addView(backgroundVideo,new FrameLayout.LayoutParams(-1,-1));
         launcher=new LauncherView(this); launcher.page=0; launcher.setVisibility(View.INVISIBLE); frame.addView(launcher,new FrameLayout.LayoutParams(-1,-1));
@@ -70,7 +73,7 @@ public class MainActivity extends Activity {
     void requestLauncherAudioFocus(){
         if(audioManager==null||audioFocusHeld)return;
         AudioAttributes attrs=new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build();
-        AudioManager.OnAudioFocusChangeListener listener=focus->{if(focus<=AudioManager.AUDIOFOCUS_LOSS){stopLauncherAudio(false);}};
+        AudioManager.OnAudioFocusChangeListener listener=focus->{if(focus==AudioManager.AUDIOFOCUS_LOSS){Log.w("PS5Launcher","Audio Focus hilang permanen");stopLauncherAudio(false);}else if(focus==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT||focus==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK){Log.d("PS5Launcher","Audio Focus sementara; intro tidak dihentikan");}};
         int result;
         if(Build.VERSION.SDK_INT>=26){audioFocusRequest=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attrs).setAcceptsDelayedFocusGain(false).setOnAudioFocusChangeListener(listener).build();result=audioManager.requestAudioFocus(audioFocusRequest);}else{result=audioManager.requestAudioFocus(listener,AudioManager.STREAM_MUSIC,AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);}
         audioFocusHeld=result==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
@@ -84,7 +87,8 @@ public class MainActivity extends Activity {
         abandonLauncherAudioFocus();
     }
     void startHomeMusic(){if(screenOff||!resumed||getPreferences(0).getBoolean("muted",false))return;requestLauncherAudioFocus();if(homeMusic==null)homeMusic=MediaPlayer.create(this,R.raw.home_theme);if(homeMusic!=null){float v=getPreferences(0).getFloat("home_volume",.85f);homeMusic.setLooping(true);homeMusic.setVolume(v,v);if(!homeMusic.isPlaying())homeMusic.start();}}
-    void startIntroSequence(){if(screenOff)return;introRequested=true;requestLauncherAudioFocus();if(!getPreferences(0).getBoolean("muted",false)){if(startup==null)startup=MediaPlayer.create(this,R.raw.startup);if(startup!=null){float v=getPreferences(0).getFloat("startup_volume",.9f);startup.setVolume(v,v);try{startup.seekTo(0);startup.start();}catch(Exception ignored){}}}if(launcher!=null)launcher.setVisibility(View.INVISIBLE);if(introVideo!=null){introVideo.setVisibility(View.VISIBLE);try{introVideo.stopPlayback();}catch(Exception ignored){}introVideo.setVideoURI(Uri.parse("android.resource://"+getPackageName()+"/"+R.raw.intro));}}
+    void playStartupSound(){if(getPreferences(0).getBoolean("muted",false)){Log.d("PS5Launcher","startup.mp3 dilewati karena mute aktif");return;}if(startup==null){startup=MediaPlayer.create(this,R.raw.startup);if(startup==null){Log.e("PS5Launcher","startup.mp3 tidak tersedia saat playback");return;}}try{float v=getPreferences(0).getFloat("startup_volume",.9f);if(v<=0f){Log.w("PS5Launcher","startup_volume bernilai 0");return;}startup.setVolume(Math.min(1f,v),Math.min(1f,v));startup.seekTo(0);startup.start();Log.d("PS5Launcher","startup.mp3 mulai, volume="+v);}catch(Exception e){Log.e("PS5Launcher","startup.mp3 gagal start",e);}}
+    void startIntroSequence(){if(screenOff)return;introRequested=true;requestLauncherAudioFocus();playStartupSound();if(launcher!=null)launcher.setVisibility(View.INVISIBLE);if(introVideo!=null){introVideo.setVisibility(View.VISIBLE);try{introVideo.stopPlayback();}catch(Exception ignored){}introVideo.setVideoURI(Uri.parse("android.resource://"+getPackageName()+"/"+R.raw.intro));}}
     void finishIntro(){introRequested=false;try{if(startup!=null&&startup.isPlaying()){startup.pause();startup.seekTo(0);}}catch(Exception ignored){}if(introVideo!=null)introVideo.setVisibility(View.GONE);if(launcher!=null){launcher.setVisibility(View.VISIBLE);launcher.page=0;launcher.profileStart=System.currentTimeMillis();launcher.invalidate();}if(resumed&&!screenOff){startHomeMusic();}}
     void setupBackgroundVideo() {
         if (backgroundVideo == null) return;
