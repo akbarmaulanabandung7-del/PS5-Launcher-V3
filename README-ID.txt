@@ -30,3 +30,8 @@ Fitur video dan kontrol:
 - Background video dapat dipilih dari Settings dan diputar loop tanpa suara.
 - Tombol aksi virtual △ ○ × □ dan analog stick overlay untuk navigasi.
 - Sound effect dipetakan ke focus, enter, cancel, home, dan switch menggunakan paket SFX yang disediakan.
+
+- Background default adalah video animasi loop bergaya konsol, bukan foto statis.
+- Semua aplikasi ditampilkan dalam beberapa halaman dan dapat dinavigasi dengan stick.
+- Musik Home berjalan loop setelah intro selesai.
+- Stick virtual diperbesar dan menghasilkan SFX saat arah navigasi berubah.

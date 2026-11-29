@@ -19,7 +19,7 @@ import java.util.*;
 public class MainActivity extends Activity {
     LauncherView launcher;
     SoundPool sounds;
-    MediaPlayer startup;
+    MediaPlayer startup, homeMusic;
     FrameLayout frame;
     VideoView introVideo, backgroundVideo;
     final Map<String,Integer> sfx = new HashMap<>();
@@ -29,7 +29,9 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(Color.TRANSPARENT);
         getWindow().setNavigationBarColor(Color.rgb(5,12,22));
         getWindow().getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
+                View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
         loadSounds();
         frame = new FrameLayout(this);
         backgroundVideo = new VideoView(this);
@@ -43,7 +45,7 @@ public class MainActivity extends Activity {
         setContentView(frame);
         setupBackgroundVideo();
         introVideo.setVideoURI(Uri.parse("android.resource://" + getPackageName() + "/" + R.raw.intro));
-        introVideo.setOnPreparedListener(mp -> { mp.setLooping(false); introVideo.start(); });
+        introVideo.setOnPreparedListener(mp -> { fitVideo(introVideo,mp); mp.setLooping(false); introVideo.start(); });
         introVideo.setOnCompletionListener(mp -> finishIntro());
         introVideo.setOnErrorListener((mp, what, extra) -> { finishIntro(); return true; });
         startup = MediaPlayer.create(this, R.raw.startup);
@@ -63,17 +65,22 @@ public class MainActivity extends Activity {
     }
     void sound(String name) { Integer id=sfx.get(name); if(id!=null && sounds!=null) sounds.play(id, .75f,.75f,1,0,1f); }
 
+    void fitVideo(VideoView view, MediaPlayer mp) {
+        view.post(() -> { int vw=view.getWidth(), vh=view.getHeight(), iw=mp.getVideoWidth(), ih=mp.getVideoHeight(); if(vw>0&&vh>0&&iw>0&&ih>0){float vr=vw/(float)vh, ir=iw/(float)ih; view.setScaleX(vr>ir?vr/ir:1f); view.setScaleY(vr<ir?ir/vr:1f);} });
+    }
+    void startHomeMusic() { if(homeMusic!=null)return; homeMusic=MediaPlayer.create(this,R.raw.home_theme); if(homeMusic!=null){homeMusic.setLooping(true);homeMusic.setVolume(.55f,.55f);homeMusic.start();} }
     void finishIntro() {
         if (introVideo != null) introVideo.setVisibility(View.GONE);
+        startHomeMusic();
         if (launcher != null) { launcher.setVisibility(View.VISIBLE); launcher.page=0; launcher.invalidate(); }
     }
     void setupBackgroundVideo() {
         if (backgroundVideo == null) return;
         String uri=getPreferences(0).getString("background_video","");
-        if (uri.isEmpty()) { backgroundVideo.setVisibility(View.GONE); return; }
+        if (uri.isEmpty()) uri="android.resource://"+getPackageName()+"/"+R.raw.background_loop;
         try {
             backgroundVideo.setVideoURI(Uri.parse(uri));
-            backgroundVideo.setOnPreparedListener(mp->{mp.setLooping(true);mp.setVolume(0f,0f);backgroundVideo.start();});
+            backgroundVideo.setOnPreparedListener(mp->{fitVideo(backgroundVideo,mp);mp.setLooping(true);mp.setVolume(0f,0f);backgroundVideo.start();});
             backgroundVideo.setVisibility(View.VISIBLE);
         } catch(Exception e) { backgroundVideo.setVisibility(View.GONE); }
     }
@@ -111,12 +118,12 @@ public class MainActivity extends Activity {
         dialog.show();
     }
 
-    @Override protected void onDestroy(){ if(introVideo!=null)introVideo.stopPlayback(); if(backgroundVideo!=null)backgroundVideo.stopPlayback(); if(startup!=null){startup.stop();startup.release();} if(sounds!=null)sounds.release(); super.onDestroy(); }
+    @Override protected void onDestroy(){ if(introVideo!=null)introVideo.stopPlayback(); if(backgroundVideo!=null)backgroundVideo.stopPlayback(); if(homeMusic!=null){homeMusic.stop();homeMusic.release();} if(startup!=null){startup.stop();startup.release();} if(sounds!=null)sounds.release(); super.onDestroy(); }
 
     class LauncherView extends View {
         Paint p=new Paint(Paint.ANTI_ALIAS_FLAG); Paint stroke=new Paint(Paint.ANTI_ALIAS_FLAG);
-        Bitmap background; String profile; int page=-1; long introStart=System.currentTimeMillis(); float stickX,stickY; boolean dragging=false;
-        ArrayList<ResolveInfo> apps=new ArrayList<>(); int selected=0;
+        Bitmap background; String profile; int page=-1; long introStart=System.currentTimeMillis(); float stickX,stickY; boolean dragging=false; int lastStickDir=0;
+        ArrayList<ResolveInfo> apps=new ArrayList<>(); int selected=0, appPage=0;
         String[] tabs={"Games","Media","Library","Settings"};
         LauncherView(Context c){super(c); setFocusable(true); profile=getPreferences(0).getString("profile","");
             background=BitmapFactory.decodeResource(getResources(),R.drawable.launcher_background); loadApps();
@@ -129,7 +136,7 @@ public class MainActivity extends Activity {
         void txt(Canvas c,String text,float x,float y,float size,boolean bold){p.setStyle(Paint.Style.FILL);p.setColor(Color.WHITE);p.setTextSize(size);p.setTypeface(bold?Typeface.create("sans",Typeface.BOLD):Typeface.create("sans",Typeface.NORMAL));c.drawText(text,x,y,p);}
         void center(Canvas c,String text,float x,float y,float size,boolean bold){p.setTextSize(size);p.setTypeface(bold?Typeface.DEFAULT_BOLD:Typeface.DEFAULT);txt(c,text,x-p.measureText(text)/2,y,size,bold);}
         void round(Canvas c,float l,float t,float r,float b,float rad,int color){p.setStyle(Paint.Style.FILL);p.setColor(color);c.drawRoundRect(l,t,r,b,rad,rad,p);}
-        @Override protected void onDraw(Canvas c){super.onDraw(c); if(page==-1){drawIntro(c); postInvalidateOnAnimation(); return;} if(getPreferences(0).getString("background_video","").isEmpty() && background!=null){Rect src=new Rect(0,0,background.getWidth(),background.getHeight());float scale=Math.max(getWidth()/(float)background.getWidth(),getHeight()/(float)background.getHeight());float w=background.getWidth()*scale,h=background.getHeight()*scale;RectF dst=new RectF((getWidth()-w)/2,(getHeight()-h)/2,(getWidth()+w)/2,(getHeight()+h)/2);c.drawBitmap(background,src,dst,p);} c.drawColor(0x8c061726); if(page==0)drawProfile(c); else if(page==1)drawHome(c); else drawSettings(c); }
+        @Override protected void onDraw(Canvas c){super.onDraw(c); if(page==-1){drawIntro(c); postInvalidateOnAnimation(); return;} if(backgroundVideo.getVisibility()!=View.VISIBLE && background!=null){Rect src=new Rect(0,0,background.getWidth(),background.getHeight());float scale=Math.max(getWidth()/(float)background.getWidth(),getHeight()/(float)background.getHeight());float w=background.getWidth()*scale,h=background.getHeight()*scale;RectF dst=new RectF((getWidth()-w)/2,(getHeight()-h)/2,(getWidth()+w)/2,(getHeight()+h)/2);c.drawBitmap(background,src,dst,p);} c.drawColor(0x8c061726); if(page==0)drawProfile(c); else if(page==1)drawHome(c); else drawSettings(c); }
         void drawIntro(Canvas c){
             long elapsed=System.currentTimeMillis()-introStart;
             float t=Math.min(1f,elapsed/3200f);
@@ -163,20 +170,20 @@ public class MainActivity extends Activity {
             txt(c,"◉  PLAYSTATION",32,48,18,true); txt(c,profile.isEmpty()?"akbar":profile,getWidth()-150,48,16,true);
             txt(c,"HOME",32,112,34,true); txt(c,"Selamat datang kembali",32,145,16,false);
             float left=32,top=185,w=Math.min(240,getWidth()/4f),gap=18;
-            int count=Math.min(apps.size(),6); for(int i=0;i<count;i++){float x=left+i*(w+gap);boolean focus=i==selected;round(c,x,top,x+w,top+150,18,focus?0xff267fc7:0xcc153a58);if(focus){stroke.setColor(0xffaee7ff);c.drawRoundRect(x,top,x+w,top+150,18,18,stroke);} ResolveInfo r=apps.get(i);String name=r.loadLabel(getPackageManager()).toString();center(c,name,x+w/2,top+100,15,true);center(c,"▣",x+w/2,top+62,42,true);}
+            int start=appPage*6, count=Math.min(6,Math.max(0,apps.size()-start)); for(int i=0;i<count;i++){int index=start+i;float x=left+i*(w+gap);boolean focus=index==selected;round(c,x,top,x+w,top+150,18,focus?0xff267fc7:0xcc153a58);if(focus){stroke.setColor(0xffaee7ff);c.drawRoundRect(x,top,x+w,top+150,18,18,stroke);} ResolveInfo r=apps.get(index);String name=r.loadLabel(getPackageManager()).toString();center(c,name,x+w/2,top+100,15,true);center(c,"▣",x+w/2,top+62,42,true);} txt(c,(appPage+1)+" / "+Math.max(1,(apps.size()+5)/6),getWidth()-115,112,14,false);
             for(int i=0;i<tabs.length;i++){float x=45+i*125;txt(c,tabs[i],x,getHeight()-92,16,i==0);if(i==3){} }
             drawStick(c); drawButtons(c);
         }
         void drawSettings(Canvas c){txt(c,"SETTINGS",32,72,30,true);txt(c,"Launcher default",32,135,20,true);txt(c,"Pilih launcher Android dari pengaturan sistem",32,166,15,false);round(c,32,190,360,245,18,0xff176bc1);center(c,"Pilih launcher default",196,225,16,true);round(c,32,270,360,325,18,0xff176bc1);center(c,"Ganti video background",196,305,16,true);txt(c,"Virtual stick",32,365,20,true);txt(c,"Stick dan tombol aksi selalu aktif",32,395,15,false);round(c,32,430,360,485,18,0xff176bc1);center(c,"Kembali ke Home",196,465,16,true);}
-        void drawStick(Canvas c){float bx=105,by=getHeight()-145;round(c,bx-75,by-75,bx+75,by+75,80,0x665b7890);p.setColor(0xffbdd9e5);c.drawCircle(bx+(dragging?stickX:0),by+(dragging?stickY:0),34,p);}
+        void drawStick(Canvas c){float bx=145,by=getHeight()-155;round(c,bx-120,by-120,bx+120,by+120,125,0x775b7890);p.setColor(0xffc8e6f2);c.drawCircle(bx+(dragging?stickX:0),by+(dragging?stickY:0),52,p);stroke.setColor(0x889fe5ff);c.drawCircle(bx,by,82,stroke);}
         void drawButtons(Canvas c){float bx=getWidth()-210,by=getHeight()-125;String[] b={"△","○","×","□"};for(int i=0;i<4;i++){float x=bx+(i%2)*75,y=by+(i/2)*75;p.setColor(i==0?0xff86b7d2:0xff547d99);c.drawCircle(x,y,27,p);center(c,b[i],x,y+8,23,true);}}
         @Override public boolean onTouchEvent(android.view.MotionEvent e){float x=e.getX(),y=e.getY();if(e.getAction()==MotionEvent.ACTION_DOWN){
                 if(page==0){if(x>getWidth()/2-220&&x<getWidth()/2-5){profileDialog();return true;}if(x>getWidth()/2-10){page=1;invalidate();sound("home");return true;}}
-                if(page==1){float by=getHeight()-145;if(Math.hypot(x-105,y-by)<90){dragging=true;stickX=Math.max(-35,Math.min(35,x-105));stickY=Math.max(-35,Math.min(35,y-by));invalidate();return true;}float bx=getWidth()-210;for(int b=0;b<4;b++){float cx=bx+(b%2)*75,cy=by+(b/2)*75;if(Math.hypot(x-cx,y-cy)<38){if(b==0){page=2;sound("enter");}else if(b==1){page=1;sound("home");}else if(b==2){openSelected();}else{selected=(selected+1)%Math.max(1,Math.min(6,apps.size()));sound("focus");}invalidate();return true;}}if(y>getHeight()-120&&x>20&&x<500){if(x>390){page=2;invalidate();sound("enter");return true;}}
-                    if(y>180&&y<360){int i=(int)((x-32)/258);if(i>=0&&i<apps.size()&&i<6){selected=i;invalidate();sound("focus");if(e.getEventTime()-e.getDownTime()>250)openSelected();return true;}}
+                if(page==1){float by=getHeight()-155;if(Math.hypot(x-145,y-by)<130){dragging=true;stickX=Math.max(-55,Math.min(55,x-145));stickY=Math.max(-55,Math.min(55,y-by));invalidate();return true;}float bx=getWidth()-210;for(int b=0;b<4;b++){float cx=bx+(b%2)*75,cy=by+(b/2)*75;if(Math.hypot(x-cx,y-cy)<38){if(b==0){page=2;sound("enter");}else if(b==1){page=1;sound("home");}else if(b==2){openSelected();}else{selected=(selected+1)%Math.max(1,apps.size());appPage=selected/6;sound("focus");}invalidate();return true;}}if(y>getHeight()-120&&x>20&&x<500){if(x>390){page=2;invalidate();sound("enter");return true;}}
+                    if(y>180&&y<360){int i=appPage*6+(int)((x-32)/258);if(i>=0&&i<apps.size()&&i<appPage*6+6){selected=i;invalidate();sound("focus");if(e.getEventTime()-e.getDownTime()>250)openSelected();return true;}}
                 } else if(page==2){if(y>180&&y<260){chooseLauncher();return true;}if(y>265&&y<340){chooseBackground();return true;}if(y>420&&y<510){page=1;invalidate();sound("home");return true;}}
-            } else if(e.getAction()==MotionEvent.ACTION_MOVE&&dragging){stickX=Math.max(-35,Math.min(35,x-105));stickY=Math.max(-35,Math.min(35,y-(getHeight()-145)));invalidate();return true;
-            } else if(e.getAction()==MotionEvent.ACTION_UP&&dragging){dragging=false;if(Math.abs(stickX)>18){selected=Math.max(0,Math.min(5,selected+(stickX>0?1:-1)));sound("focus");}if(Math.abs(stickY)>18){selected=Math.max(0,Math.min(5,selected+(stickY>0?1:-1)));sound("focus");}stickX=stickY=0;invalidate();return true;}return true; }
+            } else if(e.getAction()==MotionEvent.ACTION_MOVE&&dragging){stickX=Math.max(-55,Math.min(55,x-145));stickY=Math.max(-55,Math.min(55,y-(getHeight()-155)));int dir=Math.abs(stickX)>18?(stickX>0?1:-1):Math.abs(stickY)>18?(stickY>0?2:-2):0;if(dir!=0&&dir!=lastStickDir){sound("focus");lastStickDir=dir;}invalidate();return true;
+            } else if(e.getAction()==MotionEvent.ACTION_UP&&dragging){dragging=false;if(Math.abs(stickX)>18){selected=Math.max(0,Math.min(Math.max(0,apps.size()-1),selected+(stickX>0?1:-1)));}if(Math.abs(stickY)>18){selected=Math.max(0,Math.min(Math.max(0,apps.size()-1),selected+(stickY>0?1:-1)));}appPage=selected/6;sound("focus");stickX=stickY=0;lastStickDir=0;invalidate();return true;}return true; }
         void openSelected(){if(selected<apps.size()){Intent i=getPackageManager().getLaunchIntentForPackage(apps.get(selected).activityInfo.packageName);if(i!=null){sound("enter");startActivity(i);}}}
     }
 }
