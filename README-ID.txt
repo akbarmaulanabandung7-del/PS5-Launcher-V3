@@ -23,3 +23,10 @@ Build GitHub Actions:
 Workflow `.github/workflows/build.yml` memasang SDK yang diperlukan dan mengunggah artifact `PS5-Launcher-V3-APK`.
 
 Catatan: Ini launcher Android bergaya PS5, bukan sistem operasi PS5. Audio pihak ketiga hanya boleh digunakan sesuai izin/hak pemiliknya.
+
+
+Fitur video dan kontrol:
+- Intro video orisinal 10 detik diputar setiap launcher dibuka.
+- Background video dapat dipilih dari Settings dan diputar loop tanpa suara.
+- Tombol aksi virtual △ ○ × □ dan analog stick overlay untuk navigasi.
+- Sound effect dipetakan ke focus, enter, cancel, home, dan switch menggunakan paket SFX yang disediakan.
