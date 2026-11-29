@@ -215,7 +215,7 @@ public class MainActivity extends Activity {
                     else if(Math.abs(x-bx)<cell*.7f&&y>by+cell*.2f&&y<by+cell*1.7f){selected=Math.min(Math.max(0,apps.size()-1),selected+1);sound("focus");}
                     else if(x<bx-cell*.2f&&x>bx-cell*1.7f&&Math.abs(y-by)<cell*.7f){selected=Math.max(0,selected-1);sound("focus");}
                     else if(x>bx+cell*.2f&&x<bx+cell*1.7f&&Math.abs(y-by)<cell*.7f){selected=Math.min(Math.max(0,apps.size()-1),selected+1);sound("focus");}
-                    else {float sc=controlScale(),abx=getWidth()-210,aby=getHeight()-125;for(int b=0;b<4;b++){float cx=abx+(b%2)*90*sc,cy=aby+(b/2)*90*sc;if(Math.hypot(x-cx,y-cy)<48*sc){if(b==0){page=2;sound("enter");}else if(b==1){page=1;sound("home");}else if(b==2){openSelected();}else{selected=(selected+1)%Math.max(1,apps.size());sound("focus");}invalidate();return true;}}}
+                    else {float buttonScale=controlScale(),abx=getWidth()-210,aby=getHeight()-125;for(int b=0;b<4;b++){float cx=abx+(b%2)*90*buttonScale,cy=aby+(b/2)*90*buttonScale;if(Math.hypot(x-cx,y-cy)<48*buttonScale){if(b==0){page=2;sound("enter");}else if(b==1){page=1;sound("home");}else if(b==2){openSelected();}else{selected=(selected+1)%Math.max(1,apps.size());sound("focus");}invalidate();return true;}}}
                     appPage=selected/6;invalidate();return true;
                 }
                 if(y>180&&y<380){focusRow=1;int i=appPage*6+(int)((x-32)/258);if(i>=0&&i<apps.size()&&i<appPage*6+6){selected=i;appPage=selected/6;sound("focus");openSelected();return true;}}
