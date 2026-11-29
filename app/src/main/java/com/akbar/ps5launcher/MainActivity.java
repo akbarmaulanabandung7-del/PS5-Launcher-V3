@@ -8,6 +8,8 @@ import android.graphics.*;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
 import android.media.SoundPool;
 import android.media.MediaPlayer;
 import android.os.*;
@@ -25,60 +27,65 @@ public class MainActivity extends Activity {
     FrameLayout frame;
     VideoView introVideo, backgroundVideo;
     final Map<String,Integer> sfx = new HashMap<>();
+    AudioManager audioManager;
+    AudioFocusRequest audioFocusRequest;
+    boolean audioFocusHeld=false, screenOff=false, wakeIntroPending=false, resumed=false, introRequested=false;
+    BroadcastReceiver powerReceiver;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().setStatusBarColor(Color.TRANSPARENT);
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
-        if (Build.VERSION.SDK_INT >= 29) {
-            getWindow().setStatusBarContrastEnforced(false);
-            getWindow().setNavigationBarContrastEnforced(false);
-        }
+        if (Build.VERSION.SDK_INT >= 29) { getWindow().setStatusBarContrastEnforced(false); getWindow().setNavigationBarContrastEnforced(false); }
         if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,WindowManager.LayoutParams.FLAG_FULLSCREEN);
-        getWindow().getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
-                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN |
-                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        audioManager=(AudioManager)getSystemService(AUDIO_SERVICE);
         loadSounds();
-        frame = new FrameLayout(this);
-        backgroundVideo = new VideoView(this);
-        frame.addView(backgroundVideo, new FrameLayout.LayoutParams(-1,-1));
-        launcher = new LauncherView(this);
-        launcher.page = 0;
-        launcher.setVisibility(View.INVISIBLE);
-        frame.addView(launcher, new FrameLayout.LayoutParams(-1,-1));
-        introVideo = new VideoView(this);
-        frame.addView(introVideo, new FrameLayout.LayoutParams(-1,-1));
-        setContentView(frame);
-        setupBackgroundVideo();
-        introVideo.setVideoURI(Uri.parse("android.resource://" + getPackageName() + "/" + R.raw.intro));
-        introVideo.setOnPreparedListener(mp -> { fitVideo(introVideo,mp); mp.setLooping(false); introVideo.start(); });
-        introVideo.setOnCompletionListener(mp -> finishIntro());
-        introVideo.setOnErrorListener((mp, what, extra) -> { finishIntro(); return true; });
-        startup = MediaPlayer.create(this, R.raw.startup);
-        if (startup != null) { startup.setVolume(getPreferences(0).getFloat("startup_volume",.9f), getPreferences(0).getFloat("startup_volume",.9f)); startup.start(); }
+        frame=new FrameLayout(this);
+        backgroundVideo=new VideoView(this); frame.addView(backgroundVideo,new FrameLayout.LayoutParams(-1,-1));
+        launcher=new LauncherView(this); launcher.page=0; launcher.setVisibility(View.INVISIBLE); frame.addView(launcher,new FrameLayout.LayoutParams(-1,-1));
+        introVideo=new VideoView(this); frame.addView(introVideo,new FrameLayout.LayoutParams(-1,-1));
+        setContentView(frame); setupBackgroundVideo();
+        introVideo.setOnPreparedListener(mp->{fitVideo(introVideo,mp);mp.setLooping(false);if(introRequested&&!screenOff)introVideo.start();});
+        introVideo.setOnCompletionListener(mp->finishIntro());
+        introVideo.setOnErrorListener((mp,what,extra)->{finishIntro();return true;});
+        powerReceiver=new BroadcastReceiver(){@Override public void onReceive(Context context,Intent intent){String a=intent.getAction();if(Intent.ACTION_SCREEN_OFF.equals(a)){screenOff=true;wakeIntroPending=true;stopLauncherAudio(true);}else if(Intent.ACTION_SCREEN_ON.equals(a)){screenOff=false;}}};
+        IntentFilter filter=new IntentFilter();filter.addAction(Intent.ACTION_SCREEN_OFF);filter.addAction(Intent.ACTION_SCREEN_ON);registerReceiver(powerReceiver,filter);
+        startIntroSequence();
     }
-
     void loadSounds() {
         AudioAttributes attrs = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
         sounds = new SoundPool.Builder().setAudioAttributes(attrs).setMaxStreams(4).build();
         int[] ids={R.raw.sfx_17,R.raw.sfx_11,R.raw.sfx_05,R.raw.sfx_28,R.raw.sfx_36}; String[] names={"focus","enter","cancel","home","switch"};
         for(int i=0;i<names.length;i++){MediaPlayer mp=MediaPlayer.create(this,ids[i]);if(mp!=null){mp.setVolume(.9f,.9f);sfxPlayers.put(names[i],mp);}}
     }
-    void sound(String name) { MediaPlayer mp=sfxPlayers.get(name); if(mp!=null){try{if(getPreferences(0).getBoolean("muted",false))return;if(mp.isPlaying())mp.seekTo(0);mp.setVolume(getPreferences(0).getFloat("ui_volume",.9f),getPreferences(0).getFloat("ui_volume",.9f));mp.start();}catch(Exception ignored){}} }
+    void sound(String name) { MediaPlayer mp=sfxPlayers.get(name); if(mp!=null){try{if(getPreferences(0).getBoolean("muted",false)||screenOff)return;requestLauncherAudioFocus();if(mp.isPlaying())mp.seekTo(0);float v=getPreferences(0).getFloat("ui_volume",.9f);mp.setVolume(v,v);mp.start();}catch(Exception ignored){}} }
 
     void fitVideo(VideoView view, MediaPlayer mp) {
         view.post(() -> { int vw=view.getWidth(), vh=view.getHeight(), iw=mp.getVideoWidth(), ih=mp.getVideoHeight(); if(vw>0&&vh>0&&iw>0&&ih>0){float vr=vw/(float)vh, ir=iw/(float)ih; int mode=getPreferences(0).getInt("video_mode",0); float sx,sy; if(mode==1){float s=Math.min(vr/ir,1f);sx=s;sy=s;} else if(mode==2){sx=vr/ir;sy=1f;} else {sx=Math.max(vr/ir,1f);sy=Math.max(ir/vr,1f);} view.setScaleX(sx); view.setScaleY(sy);} });
     }
     String videoModeName(){int m=getPreferences(0).getInt("video_mode",0);return m==1?"Fit (tanpa crop)":m==2?"Stretch": "Full layar / 20:9";}
     void cycleVideoMode(){int m=(getPreferences(0).getInt("video_mode",0)+1)%3;getPreferences(0).edit().putInt("video_mode",m).apply();if(launcher!=null){launcher.page=2;launcher.invalidate();}setupBackgroundVideo();}
-    void startHomeMusic() { if(homeMusic!=null)return; homeMusic=MediaPlayer.create(this,R.raw.home_theme); if(homeMusic!=null){homeMusic.setLooping(true);homeMusic.setVolume(getPreferences(0).getFloat("home_volume",.85f),getPreferences(0).getFloat("home_volume",.85f));homeMusic.start();} }
-    void finishIntro() {
-        if (introVideo != null) introVideo.setVisibility(View.GONE);
-        startHomeMusic();
-        if (launcher != null) { launcher.setVisibility(View.VISIBLE); launcher.page=0; launcher.profileStart=System.currentTimeMillis(); launcher.invalidate(); }
+    void requestLauncherAudioFocus(){
+        if(audioManager==null||audioFocusHeld)return;
+        AudioAttributes attrs=new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build();
+        AudioManager.OnAudioFocusChangeListener listener=focus->{if(focus<=AudioManager.AUDIOFOCUS_LOSS){stopLauncherAudio(false);}};
+        int result;
+        if(Build.VERSION.SDK_INT>=26){audioFocusRequest=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attrs).setAcceptsDelayedFocusGain(false).setOnAudioFocusChangeListener(listener).build();result=audioManager.requestAudioFocus(audioFocusRequest);}else{result=audioManager.requestAudioFocus(listener,AudioManager.STREAM_MUSIC,AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);}
+        audioFocusHeld=result==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
     }
+    void abandonLauncherAudioFocus(){if(audioManager==null||!audioFocusHeld)return;if(Build.VERSION.SDK_INT>=26&&audioFocusRequest!=null)audioManager.abandonAudioFocusRequest(audioFocusRequest);audioFocusHeld=false;}
+    void stopLauncherAudio(boolean stopIntro){
+        try{if(homeMusic!=null&&homeMusic.isPlaying())homeMusic.pause();}catch(Exception ignored){}
+        try{if(startup!=null&&startup.isPlaying()){startup.pause();startup.seekTo(0);}}catch(Exception ignored){}
+        for(MediaPlayer mp:sfxPlayers.values()){try{if(mp.isPlaying()){mp.pause();mp.seekTo(0);}}catch(Exception ignored){}}
+        if(stopIntro&&introVideo!=null){try{if(introVideo.isPlaying())introVideo.pause();}catch(Exception ignored){}introRequested=false;}
+        abandonLauncherAudioFocus();
+    }
+    void startHomeMusic(){if(screenOff||!resumed||getPreferences(0).getBoolean("muted",false))return;requestLauncherAudioFocus();if(homeMusic==null)homeMusic=MediaPlayer.create(this,R.raw.home_theme);if(homeMusic!=null){float v=getPreferences(0).getFloat("home_volume",.85f);homeMusic.setLooping(true);homeMusic.setVolume(v,v);if(!homeMusic.isPlaying())homeMusic.start();}}
+    void startIntroSequence(){if(screenOff)return;introRequested=true;requestLauncherAudioFocus();if(!getPreferences(0).getBoolean("muted",false)){if(startup==null)startup=MediaPlayer.create(this,R.raw.startup);if(startup!=null){float v=getPreferences(0).getFloat("startup_volume",.9f);startup.setVolume(v,v);try{startup.seekTo(0);startup.start();}catch(Exception ignored){}}}if(launcher!=null)launcher.setVisibility(View.INVISIBLE);if(introVideo!=null){introVideo.setVisibility(View.VISIBLE);try{introVideo.stopPlayback();}catch(Exception ignored){}introVideo.setVideoURI(Uri.parse("android.resource://"+getPackageName()+"/"+R.raw.intro));}}
+    void finishIntro(){introRequested=false;try{if(startup!=null&&startup.isPlaying()){startup.pause();startup.seekTo(0);}}catch(Exception ignored){}if(introVideo!=null)introVideo.setVisibility(View.GONE);if(launcher!=null){launcher.setVisibility(View.VISIBLE);launcher.page=0;launcher.profileStart=System.currentTimeMillis();launcher.invalidate();}if(resumed&&!screenOff){startHomeMusic();}}
     void setupBackgroundVideo() {
         if (backgroundVideo == null) return;
         String uri=getPreferences(0).getString("background_video","");
@@ -127,7 +134,10 @@ public class MainActivity extends Activity {
         if (launcher != null && launcher.handleControllerKey(keyCode)) return true;
         return super.onKeyDown(keyCode, event);
     }
-    @Override protected void onDestroy(){ if(introVideo!=null)introVideo.stopPlayback(); if(backgroundVideo!=null)backgroundVideo.stopPlayback(); if(homeMusic!=null){homeMusic.stop();homeMusic.release();} for(MediaPlayer mp:sfxPlayers.values()){try{mp.stop();mp.release();}catch(Exception ignored){}} if(startup!=null){startup.stop();startup.release();} if(sounds!=null)sounds.release(); super.onDestroy(); }
+    @Override protected void onResume(){super.onResume();resumed=true;if(wakeIntroPending&&!screenOff){wakeIntroPending=false;startIntroSequence();}}
+    @Override protected void onPause(){resumed=false;stopLauncherAudio(true);super.onPause();}
+    @Override public void onWindowFocusChanged(boolean hasFocus){super.onWindowFocusChanged(hasFocus);if(!hasFocus&&resumed&&!screenOff&&!introRequested)stopLauncherAudio(false);}
+    @Override protected void onDestroy(){stopLauncherAudio(true);if(powerReceiver!=null){try{unregisterReceiver(powerReceiver);}catch(Exception ignored){}}if(introVideo!=null)introVideo.stopPlayback();if(backgroundVideo!=null)backgroundVideo.stopPlayback();if(homeMusic!=null){homeMusic.stop();homeMusic.release();}for(MediaPlayer mp:sfxPlayers.values()){try{mp.stop();mp.release();}catch(Exception ignored){}}if(startup!=null){startup.stop();startup.release();}if(sounds!=null)sounds.release();super.onDestroy();}
 
     class LauncherView extends View {
         Paint p=new Paint(Paint.ANTI_ALIAS_FLAG); Paint stroke=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -220,7 +230,7 @@ public class MainActivity extends Activity {
                 }
                 if(y>180&&y<380){focusRow=1;int i=appPage*6+(int)((x-32)/258);if(i>=0&&i<apps.size()&&i<appPage*6+6){selected=i;appPage=selected/6;sound("focus");openSelected();return true;}}
             } else if(page==2){
-                if(y>140&&y<210){chooseLauncher();return true;} if(y>210&&y<275){chooseBackground();return true;} if(y>280&&y<345){cycleVideoMode();sound("switch");return true;} if(y>350&&y<415){int n=(getPreferences(0).getInt("control_size",1)+1)%3;getPreferences(0).edit().putInt("control_size",n).apply();sound("switch");invalidate();return true;} if(y>420&&y<485){boolean v=!getPreferences(0).getBoolean("controls_visible",true);getPreferences(0).edit().putBoolean("controls_visible",v).apply();sound("switch");invalidate();return true;} if(y>480&&y<540){int n=(getPreferences(0).getInt("control_alpha",2)+1)%4;getPreferences(0).edit().putInt("control_alpha",n).apply();sound("switch");invalidate();return true;} if(y>540&&y<605){String key=x<205?"startup_volume":"ui_volume";float v=getPreferences(0).getFloat(key,key.equals("startup_volume")?.9f:.9f);v=v>=.95f?.3f:Math.min(1f,v+.1f);getPreferences(0).edit().putFloat(key,v).apply();if(key.equals("startup_volume")&&startup!=null)startup.setVolume(v,v);sound("switch");invalidate();return true;} if(y>605&&y<665){if(x>=205){boolean m=!getPreferences(0).getBoolean("muted",false);getPreferences(0).edit().putBoolean("muted",m).apply();}else{float v=getPreferences(0).getFloat("home_volume",.85f);v=v>=.95f?.3f:Math.min(1f,v+.1f);getPreferences(0).edit().putFloat("home_volume",v).apply();if(homeMusic!=null)homeMusic.setVolume(v,v);}sound("switch");invalidate();return true;} if(y>695&&y<780){page=1;invalidate();sound("home");return true;}
+                if(y>140&&y<210){chooseLauncher();return true;} if(y>210&&y<275){chooseBackground();return true;} if(y>280&&y<345){cycleVideoMode();sound("switch");return true;} if(y>350&&y<415){int n=(getPreferences(0).getInt("control_size",1)+1)%3;getPreferences(0).edit().putInt("control_size",n).apply();sound("switch");invalidate();return true;} if(y>420&&y<485){boolean v=!getPreferences(0).getBoolean("controls_visible",true);getPreferences(0).edit().putBoolean("controls_visible",v).apply();sound("switch");invalidate();return true;} if(y>480&&y<540){int n=(getPreferences(0).getInt("control_alpha",2)+1)%4;getPreferences(0).edit().putInt("control_alpha",n).apply();sound("switch");invalidate();return true;} if(y>540&&y<605){String key=x<205?"startup_volume":"ui_volume";float v=getPreferences(0).getFloat(key,key.equals("startup_volume")?.9f:.9f);v=v>=.95f?.3f:Math.min(1f,v+.1f);getPreferences(0).edit().putFloat(key,v).apply();if(key.equals("startup_volume")&&startup!=null)startup.setVolume(v,v);sound("switch");invalidate();return true;} if(y>605&&y<665){if(x>=205){boolean m=!getPreferences(0).getBoolean("muted",false);getPreferences(0).edit().putBoolean("muted",m).apply();if(m)stopLauncherAudio(false);else if(resumed&&page==1)startHomeMusic();}else{float v=getPreferences(0).getFloat("home_volume",.85f);v=v>=.95f?.3f:Math.min(1f,v+.1f);getPreferences(0).edit().putFloat("home_volume",v).apply();if(homeMusic!=null)homeMusic.setVolume(v,v);}sound("switch");invalidate();return true;} if(y>695&&y<780){page=1;invalidate();sound("home");return true;}
             } return true; }
 
         void openSelected(){if(selected<apps.size()){Intent i=getPackageManager().getLaunchIntentForPackage(apps.get(selected).activityInfo.packageName);if(i!=null){sound("enter");startActivity(i);}}}
