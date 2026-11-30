@@ -30,7 +30,7 @@ public class MainActivity extends Activity {
     final Map<String,Integer> sfx = new HashMap<>();
     AudioManager audioManager;
     AudioFocusRequest audioFocusRequest;
-    boolean audioFocusHeld=false, screenOff=false, wakeIntroPending=false, resumed=false, introRequested=false;
+    boolean audioFocusHeld=false, screenOff=false, wakeIntroPending=false, resumed=false, introRequested=false, introAudioStarted=false;
     BroadcastReceiver powerReceiver;
 
     @Override public void onCreate(Bundle state) {
@@ -50,7 +50,7 @@ public class MainActivity extends Activity {
         launcher=new LauncherView(this); launcher.page=0; launcher.setVisibility(View.INVISIBLE); frame.addView(launcher,new FrameLayout.LayoutParams(-1,-1));
         introVideo=new VideoView(this); frame.addView(introVideo,new FrameLayout.LayoutParams(-1,-1));
         setContentView(frame); setupBackgroundVideo();
-        introVideo.setOnPreparedListener(mp->{fitVideo(introVideo,mp);mp.setLooping(false);if(introRequested&&!screenOff)introVideo.start();});
+        introVideo.setOnPreparedListener(mp->{fitVideo(introVideo,mp);mp.setLooping(false);mp.setVolume(1f,1f);boolean hasAudio=false;if(Build.VERSION.SDK_INT>=16){for(MediaPlayer.TrackInfo track:mp.getTrackInfo()){if(track.getTrackType()==MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_AUDIO)hasAudio=true;}}Log.d("PS5Launcher","intro prepared; audio track="+hasAudio);if(introRequested&&!screenOff&&!introAudioStarted){introAudioStarted=true;requestLauncherAudioFocus();playStartupSound();introVideo.start();}});
         introVideo.setOnCompletionListener(mp->finishIntro());
         introVideo.setOnErrorListener((mp,what,extra)->{finishIntro();return true;});
         powerReceiver=new BroadcastReceiver(){@Override public void onReceive(Context context,Intent intent){String a=intent.getAction();if(Intent.ACTION_SCREEN_OFF.equals(a)){screenOff=true;wakeIntroPending=true;stopLauncherAudio(true);}else if(Intent.ACTION_SCREEN_ON.equals(a)){screenOff=false;}}};
@@ -83,13 +83,13 @@ public class MainActivity extends Activity {
         try{if(homeMusic!=null&&homeMusic.isPlaying())homeMusic.pause();}catch(Exception ignored){}
         try{if(startup!=null&&startup.isPlaying()){startup.pause();startup.seekTo(0);}}catch(Exception ignored){}
         for(MediaPlayer mp:sfxPlayers.values()){try{if(mp.isPlaying()){mp.pause();mp.seekTo(0);}}catch(Exception ignored){}}
-        if(stopIntro&&introVideo!=null){try{if(introVideo.isPlaying())introVideo.pause();}catch(Exception ignored){}introRequested=false;}
+        if(stopIntro&&introVideo!=null){try{if(introVideo.isPlaying())introVideo.pause();}catch(Exception ignored){}introRequested=false;introAudioStarted=false;}
         abandonLauncherAudioFocus();
     }
     void startHomeMusic(){if(screenOff||!resumed||getPreferences(0).getBoolean("muted",false))return;requestLauncherAudioFocus();if(homeMusic==null)homeMusic=MediaPlayer.create(this,R.raw.home_theme);if(homeMusic!=null){float v=getPreferences(0).getFloat("home_volume",.85f);homeMusic.setLooping(true);homeMusic.setVolume(v,v);if(!homeMusic.isPlaying())homeMusic.start();}}
     void playStartupSound(){if(getPreferences(0).getBoolean("muted",false)){Log.d("PS5Launcher","startup.mp3 dilewati karena mute aktif");return;}if(startup==null){startup=MediaPlayer.create(this,R.raw.startup);if(startup==null){Log.e("PS5Launcher","startup.mp3 tidak tersedia saat playback");return;}}try{float v=getPreferences(0).getFloat("startup_volume",.9f);if(v<=0f){Log.w("PS5Launcher","startup_volume bernilai 0");return;}startup.setVolume(Math.min(1f,v),Math.min(1f,v));startup.seekTo(0);startup.start();Log.d("PS5Launcher","startup.mp3 mulai, volume="+v);}catch(Exception e){Log.e("PS5Launcher","startup.mp3 gagal start",e);}}
-    void startIntroSequence(){if(screenOff)return;introRequested=true;requestLauncherAudioFocus();playStartupSound();if(launcher!=null)launcher.setVisibility(View.INVISIBLE);if(introVideo!=null){introVideo.setVisibility(View.VISIBLE);try{introVideo.stopPlayback();}catch(Exception ignored){}introVideo.setVideoURI(Uri.parse("android.resource://"+getPackageName()+"/"+R.raw.intro));}}
-    void finishIntro(){introRequested=false;try{if(startup!=null&&startup.isPlaying()){startup.pause();startup.seekTo(0);}}catch(Exception ignored){}if(introVideo!=null)introVideo.setVisibility(View.GONE);if(launcher!=null){launcher.setVisibility(View.VISIBLE);launcher.page=0;launcher.profileStart=System.currentTimeMillis();launcher.invalidate();}if(resumed&&!screenOff){startHomeMusic();}}
+    void startIntroSequence(){if(screenOff)return;introRequested=true;introAudioStarted=false;if(launcher!=null)launcher.setVisibility(View.INVISIBLE);if(introVideo!=null){introVideo.setVisibility(View.VISIBLE);try{introVideo.stopPlayback();}catch(Exception ignored){}introVideo.setVideoURI(Uri.parse("android.resource://"+getPackageName()+"/"+R.raw.intro));}}
+    void finishIntro(){introRequested=false;introAudioStarted=false;try{if(startup!=null&&startup.isPlaying()){startup.pause();startup.seekTo(0);}}catch(Exception ignored){}if(introVideo!=null)introVideo.setVisibility(View.GONE);if(launcher!=null){launcher.setVisibility(View.VISIBLE);launcher.page=0;launcher.profileStart=System.currentTimeMillis();launcher.invalidate();}if(resumed&&!screenOff){startHomeMusic();}}
     void setupBackgroundVideo() {
         if (backgroundVideo == null) return;
         String uri=getPreferences(0).getString("background_video","");
